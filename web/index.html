@@ -3,66 +3,85 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#10142a">
 <title>局域网测速</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-state="idle">
 <main>
-  <header>
-    <h1>局域网测速</h1>
-    <p id="route">正在连接服务器…</p>
-  </header>
+  <h1>局域网测速</h1>
 
-  <section class="gauge" aria-label="测速结果">
-    <div class="scale" aria-hidden="true">
-      <i style="--at:25%">10M</i><i style="--at:50%">百兆</i><i style="--at:75%">千兆</i><i style="--at:85%">2.5G</i><i style="--at:100%">万兆</i>
+  <section class="results" aria-label="测速结果">
+    <div class="cell down" id="cell-down">
+      <h2><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 7v10M8 13l4 4 4-4"/></svg>下载 <small>Mbps</small></h2>
+      <p><b>–</b><span></span></p>
+      <svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg>
     </div>
-    <div class="lane down" id="lane-down">
-      <h2>下载</h2>
-      <p class="speed"><b>0</b> Mbps <span></span></p>
-      <div class="wire"><div></div></div>
+    <div class="cell up" id="cell-up">
+      <h2><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 17V7M8 11l4-4 4 4"/></svg>上传 <small>Mbps</small></h2>
+      <p><b>–</b><span></span></p>
+      <svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg>
     </div>
-    <div class="lane up" id="lane-up">
-      <h2>上传</h2>
-      <p class="speed"><b>0</b> Mbps <span></span></p>
-      <div class="wire"><div></div></div>
+    <dl class="latency">
+      <div><dt>空闲延迟</dt><dd id="m-ping">–</dd></div>
+      <div><dt>抖动</dt><dd id="m-jitter">–</dd></div>
+      <div><dt>满载延迟</dt><dd id="m-loaded">–</dd></div>
+    </dl>
+  </section>
+
+  <section class="stage">
+    <button id="go" type="button"><span>开始</span></button>
+    <div id="dial">
+      <svg viewBox="0 0 400 366" aria-hidden="true">
+        <defs>
+          <linearGradient id="g-down" gradientUnits="userSpaceOnUse" x1="60" y1="300" x2="340" y2="100"><stop offset="0" stop-color="#1fb6c9"/><stop offset="1" stop-color="#5ff2c8"/></linearGradient>
+          <linearGradient id="g-up" gradientUnits="userSpaceOnUse" x1="60" y1="300" x2="340" y2="100"><stop offset="0" stop-color="#7a5cff"/><stop offset="1" stop-color="#e08bff"/></linearGradient>
+          <linearGradient id="g-needle"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>
+        </defs>
+        <path class="track" d="M86.9 313.1A160 160 0 1 1 313.1 313.1"/>
+        <path class="fill" id="fill" pathLength="100" d="M86.9 313.1A160 160 0 1 1 313.1 313.1"/>
+        <g id="ticks"></g>
+        <path id="needle" d="M210 194 300 197.5V202.5L210 206Z" fill="url(#g-needle)"/>
+        <text class="num" id="dial-num" x="200" y="322">0</text>
+        <text class="unit" id="dial-unit" x="200" y="350">Mbps</text>
+      </svg>
+      <button id="stop" type="button">停止</button>
     </div>
   </section>
 
-  <p id="verdict" role="status">测的是这台设备到服务器之间的速度，和宽带无关。</p>
+  <p id="verdict" role="status">测这台设备到服务器之间的速度，和宽带无关。</p>
+
+  <section class="ends">
+    <div>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>
+      <p><b>本机</b><span id="me">–</span></p>
+    </div>
+    <div>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+      <p><b id="host">服务器</b><span id="addr">正在连接…</span></p>
+    </div>
+  </section>
 
   <form id="controls">
-    <button id="go" type="submit">开始测速</button>
-    <label class="note">位置备注 <input id="note" maxlength="30" placeholder="如：卧室 Wi‑Fi" autocomplete="off"></label>
-    <label>每项时长 <select id="dur"><option value="5">5 秒</option><option value="10" selected>10 秒</option><option value="20">20 秒</option></select></label>
-    <label>连接数 <select id="streams"><option value="4" selected>4 条</option><option value="1">1 条</option></select></label>
+    <fieldset><legend>连接</legend>
+      <label><input type="radio" name="streams" value="4" checked><span>多连接</span></label>
+      <label><input type="radio" name="streams" value="1"><span>单连接</span></label>
+    </fieldset>
+    <fieldset><legend>每项时长</legend>
+      <label><input type="radio" name="dur" value="5"><span>5 秒</span></label>
+      <label><input type="radio" name="dur" value="10" checked><span>10 秒</span></label>
+      <label><input type="radio" name="dur" value="20"><span>20 秒</span></label>
+    </fieldset>
+    <label class="note">位置备注<input id="note" maxlength="30" placeholder="如：卧室 Wi‑Fi" autocomplete="off"></label>
   </form>
-
-  <dl class="latency">
-    <div><dt>空闲延迟</dt><dd id="m-ping">–</dd></div>
-    <div><dt>抖动</dt><dd id="m-jitter">–</dd></div>
-    <div><dt>满载延迟</dt><dd id="m-loaded">–</dd></div>
-  </dl>
-
-  <section id="trace" hidden>
-    <h2>速度曲线</h2>
-    <div class="plot">
-      <span class="ymax"></span><span class="ymid"></span>
-      <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
-        <path class="grid" d="M0 0H1000M0 100H1000M0 200H1000"/>
-        <path class="down" id="p-down"/><path class="up" id="p-up"/>
-      </svg>
-      <span class="x0">0 秒</span><span class="x1"></span>
-    </div>
-  </section>
 
   <section id="history">
     <h2>测速记录</h2>
     <p id="empty" hidden>还没有记录。测完一次会自动存到服务器，所有设备都能看到。</p>
     <table hidden>
-      <thead><tr><th>位置</th><th class="n">下载</th><th class="n">上传</th><th class="n">延迟</th><th>设备</th><th>时间</th><th><span class="sr">操作</span></th></tr></thead>
+      <thead><tr><th>位置</th><th class="n">下载 Mbps</th><th class="n">上传 Mbps</th><th class="n">延迟</th><th>设备</th><th>时间</th><th><span class="sr">操作</span></th></tr></thead>
       <tbody></tbody>
     </table>
     <button id="more" type="button" hidden>显示全部</button>

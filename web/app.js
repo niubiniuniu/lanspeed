@@ -9,14 +9,57 @@ let info = {}, results = [], showAll = false, abort = null;
 
 const fmtSpeed = m => m >= 100 ? Math.round(m).toString() : m >= 10 ? m.toFixed(1) : m.toFixed(2);
 const fmtMs = v => (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + " ms";
-// 对数刻度：1 Mbps 在最左，10 Gbps 在最右
-const place = m => Math.min(100, Math.max(0, Math.log10(Math.max(m, 1)) * 25));
 
-function setLane(kind, mbps) {
-  const el = $("lane-" + kind);
-  el.querySelector("b").textContent = mbps ? fmtSpeed(mbps) : "0";
+function setCell(kind, mbps) {
+  const el = $("cell-" + kind);
+  el.querySelector("b").textContent = mbps ? fmtSpeed(mbps) : "–";
   el.querySelector("span").textContent = mbps ? fmtSpeed(mbps / 8) + " MB/s" : "";
-  el.querySelector(".wire div").style.width = place(mbps) + "%";
+}
+
+/* 仪表盘：刻度等距排列，相邻刻度之间按比例走 */
+const STOPS = [0, 10, 100, 500, 1000, 2500, 5000, 10000];
+const dial = { target: 0, now: 0, raf: 0 };
+
+function dialPos(m) {
+  const i = STOPS.findIndex(s => m < s);
+  if (i < 0) return 1;
+  return (i - 1 + (m - STOPS[i - 1]) / (STOPS[i] - STOPS[i - 1])) / (STOPS.length - 1);
+}
+
+STOPS.forEach((v, i) => {
+  const a = (135 + 270 * i / (STOPS.length - 1)) * Math.PI / 180;
+  const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  t.setAttribute("x", 200 + 123 * Math.cos(a));
+  t.setAttribute("y", 205 + 123 * Math.sin(a));
+  t.textContent = v;
+  $("ticks").append(t);
+});
+
+function paintDial() {
+  // 指针平滑追赶目标值，避免每 100 毫秒跳一下
+  dial.now += (dial.target - dial.now) * 0.14;
+  if (Math.abs(dial.target - dial.now) < 0.0005) dial.now = dial.target;
+  $("fill").style.strokeDasharray = dial.now * 100 + " 200";
+  $("needle").style.transform = `rotate(${135 + 270 * dial.now}deg)`;
+  dial.raf = requestAnimationFrame(paintDial);
+}
+
+function setDial(mbps) {
+  dial.target = dialPos(mbps);
+  $("dial-num").textContent = mbps ? fmtSpeed(mbps) : "0";
+}
+
+function setState(state) {
+  document.body.dataset.state = state;
+  cancelAnimationFrame(dial.raf);
+  if (state === "running") {
+    dial.now = 0;
+    $("dial").className = "down";
+    $("dial-unit").textContent = "正在测延迟";
+    setDial(0);
+    paintDial();
+  }
+  document.querySelectorAll("#controls input[type=radio]").forEach(e => e.disabled = state === "running");
 }
 
 function say(text, bad) {
@@ -24,22 +67,17 @@ function say(text, bad) {
   $("verdict").classList.toggle("bad", !!bad);
 }
 
-function niceMax(v) {
-  const p = 10 ** Math.floor(Math.log10(v));
-  return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].find(k => k * p >= v) * p;
-}
-
 const curves = { down: [], up: [] };
-function drawTrace(dur) {
-  const top = niceMax(Math.max(10, ...curves.down.map(p => p[1]), ...curves.up.map(p => p[1])));
+function drawSparks(dur) {
+  // 两张小图共用纵轴，高低可以直接比较
+  const top = Math.max(1, ...curves.down.map(p => p[1]), ...curves.up.map(p => p[1])) * 1.08;
   for (const k of ["down", "up"]) {
-    $("p-" + k).setAttribute("d", curves[k].map(([t, v], i) =>
-      (i ? "L" : "M") + Math.min(1000, t / dur).toFixed(1) + " " + (200 - v / top * 200).toFixed(1)).join(""));
+    const pts = curves[k].map(([t, v]) => Math.min(100, t / dur / 10).toFixed(2) + " " + (40 - v / top * 40).toFixed(2));
+    const line = pts.length ? "M" + pts.join("L") : "";
+    const el = $("cell-" + k);
+    el.querySelector(".line").setAttribute("d", line);
+    el.querySelector(".area").setAttribute("d", pts.length ? `${line}L${pts.at(-1).split(" ")[0]} 40L${pts[0].split(" ")[0]} 40Z` : "");
   }
-  const plot = document.querySelector(".plot");
-  plot.querySelector(".ymax").textContent = top + " Mbps";
-  plot.querySelector(".ymid").textContent = top / 2;
-  plot.querySelector(".x1").textContent = dur + " 秒";
 }
 
 /* ---------- 测量 ---------- */
@@ -113,8 +151,9 @@ function transfer(kind, dur, streams, signal) {
       samples.push([t, bytes]);
       const now = rate(samples, t - 600);
       curves[kind].push([t, now]);
-      setLane(kind, now);
-      drawTrace(dur);
+      setCell(kind, now);
+      setDial(now);
+      drawSparks(dur);
       if (t >= limit) finish();
     };
     let total = 0;
@@ -185,13 +224,16 @@ function verdict(r) {
 async function run() {
   abort = new AbortController();
   const { signal } = abort;
-  const dur = +$("dur").value, streams = +$("streams").value;
-  const fields = [$("dur"), $("streams")];
-  fields.forEach(f => f.disabled = true);
-  $("go").textContent = "停止";
+  const form = new FormData($("controls")); // 要在禁用选项之前读取
+  const dur = +form.get("dur"), streams = +form.get("streams");
+  let state = "idle";
   curves.down = []; curves.up = [];
-  setLane("down", 0); setLane("up", 0);
+  drawSparks(dur);
+  setCell("down", 0); setCell("up", 0);
   ["ping", "jitter", "loaded"].forEach(k => $("m-" + k).textContent = "–");
+  setState("running");
+  $("stop").focus({ preventScroll: true });
+  scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
   try {
     await loadInfo();
@@ -200,21 +242,23 @@ async function run() {
     const r = await measurePing(signal);
     $("m-ping").textContent = fmtMs(r.ping);
     $("m-jitter").textContent = fmtMs(r.jitter);
-    $("trace").hidden = false;
 
     const loaded = [];
     for (const [kind, name] of [["down", "下载"], ["up", "上传"]]) {
       say(`正在测${name}…` + warn);
-      $("lane-" + kind).classList.add("running");
+      $("dial").className = kind;
+      $("dial-unit").textContent = name + " Mbps";
+      setDial(0);
       const t = await transfer(kind, dur, streams, signal);
-      $("lane-" + kind).classList.remove("running");
       r[kind] = t.mbps;
       loaded.push(...t.loaded);
-      setLane(kind, t.mbps);
-      await sleep(300);
+      setCell(kind, t.mbps);
+      setDial(t.mbps);
+      await sleep(500);
     }
     r.loaded = median(loaded);
     if (loaded.length) $("m-loaded").textContent = fmtMs(r.loaded);
+    state = "done";
     say(verdict(r) + warn);
 
     const res = await fetch("/api/results", {
@@ -227,9 +271,9 @@ async function run() {
     if (e.name === "AbortError") say("已停止，这次没有保存。");
     else say(`测速中断：${e.message}。确认服务器还在运行、设备没有切换网络，然后重新测。`, true);
   } finally {
-    document.querySelectorAll(".running").forEach(el => el.classList.remove("running"));
-    fields.forEach(f => f.disabled = false);
-    $("go").textContent = "重新测速";
+    setState(state);
+    $("go").firstChild.textContent = state === "done" ? "再测一次" : "开始";
+    $("go").focus({ preventScroll: true });
     abort = null;
   }
 }
@@ -281,11 +325,15 @@ async function loadInfo() {
   const res = await fetch("/api/info");
   if (!res.ok) throw new Error("HTTP " + res.status);
   info = await res.json();
-  $("route").textContent = `本机 ${info.ip} 连到 ${info.host}（${location.host}）`;
+  $("me").textContent = info.ip;
+  $("host").textContent = info.host;
+  $("addr").textContent = location.host;
 }
 
-$("controls").onsubmit = e => { e.preventDefault(); abort ? abort.abort() : run(); };
+$("go").onclick = () => { if (!abort) run(); };
+$("stop").onclick = () => abort && abort.abort();
+$("controls").onsubmit = e => e.preventDefault();
 $("more").onclick = () => { showAll = true; renderResults(); };
 try { $("note").value = localStorage.getItem("note") || ""; } catch {}
 $("note").onchange = () => { try { localStorage.setItem("note", $("note").value.trim()); } catch {} };
-loadInfo().then(loadResults).catch(() => { $("route").textContent = "连不上服务器，刷新页面重试"; });
+loadInfo().then(loadResults).catch(() => { $("addr").textContent = "连不上服务器，刷新页面重试"; });

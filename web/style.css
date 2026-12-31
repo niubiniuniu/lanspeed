@@ -1,109 +1,123 @@
-/* 配色取自 T568B 网线：绿对收、橙对发，正好对应下载和上传 */
 :root {
-  --ground: #e8edef; --sheet: #f8fafa; --ink: #18272f; --soft: #52646e; --rule: #c3ced3;
-  --green: #14895a; --green-text: #0b6b45; --orange: #e27418; --orange-text: #a34a04;
-  --blue: #1f5a92; --on-blue: #fff; --tip: #fff;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #17232b; --sheet: #1f2e37; --ink: #e4ecef; --soft: #9fb1ba; --rule: #3a4c57;
-    --green: #35b578; --green-text: #5fd09b; --orange: #f08a35; --orange-text: #f9a765;
-    --blue: #7db6ea; --on-blue: #10202c; --tip: #e4ecef;
-  }
+  --ground: #10142a; --raise: #1b2140; --rule: #2c3458; --ink: #f2f4ff; --soft: #a0a9cc;
+  --down: #46e3cb; --up: #b98aff;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 body {
-  background: var(--ground); color: var(--ink);
+  background: radial-gradient(900px 620px at 50% 330px, #1c2450, transparent) var(--ground) no-repeat;
+  color: var(--ink); min-height: 100vh;
   font: 16px/1.6 "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
-main { max-width: 860px; margin: 0 auto; padding: 32px 24px 64px; }
-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 24px; }
-h1 { font-size: 22px; font-weight: 600; }
-h2 { font-size: 15px; font-weight: 600; }
-#route { color: var(--soft); font-size: 14px; }
+main { max-width: 920px; margin: 0 auto; padding: 24px 24px 64px; }
+h1 { font-size: 18px; font-weight: 600; text-align: center; }
+h2 { font-size: 15px; font-weight: 500; }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
-/* 两根线共用一把对数刻度尺 */
-.gauge { position: relative; background: var(--sheet); margin-top: 20px; padding: 44px 28px 32px; border-radius: 4px; }
-.scale { position: absolute; inset: 0 28px; pointer-events: none; }
-.scale i {
-  position: absolute; left: var(--at); top: 12px; bottom: 0; font-style: normal; font-size: 13px; color: var(--soft);
-  transform: translateX(-50%); white-space: nowrap;
-}
-.scale i::after { content: ""; position: absolute; left: 50%; top: 26px; bottom: 0; width: 1px; background: var(--rule); }
-.lane { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 14px; padding-top: 18px; }
-.lane h2, .speed { background: var(--sheet); }
-.speed { justify-self: start; padding-right: 12px; color: var(--soft); font-size: 15px; }
-.speed b { font-size: 46px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
-.speed span { margin-left: 8px; }
-.down h2, .down .speed b { color: var(--green-text); }
-.up h2, .up .speed b { color: var(--orange-text); }
-.wire { grid-column: 1 / -1; height: 16px; margin-top: 8px; background: var(--ground); border-radius: 2px; overflow: hidden; }
-.wire div { height: 100%; width: 0; background: var(--c); transition: width .15s linear; }
-.down { --c: var(--green); }
-.up { --c: var(--orange); }
-/* 测量中是花线，测完变纯色线 */
-.running .wire div {
-  background: repeating-linear-gradient(115deg, var(--c) 0 14px, var(--tip) 14px 20px);
-  background-size: 200% 100%;
-}
-
-#verdict { margin: 18px 0; min-height: 3.2em; max-width: 44em; }
-#verdict.bad { color: var(--orange-text); }
-
-#controls { display: flex; flex-wrap: wrap; align-items: end; gap: 14px 18px; }
-#controls label { display: grid; gap: 2px; font-size: 14px; color: var(--soft); }
-#controls .note { flex: 1 1 180px; }
-input, select {
-  font: inherit; font-size: 16px; color: var(--ink); background: var(--sheet); height: 44px; width: 100%;
-  border: 1px solid var(--rule); border-radius: 4px; padding: 0 10px;
-}
-button { font: inherit; cursor: pointer; }
-#go { height: 44px; min-width: 140px; border: 0; border-radius: 4px; background: var(--blue); color: var(--on-blue); font-weight: 600; }
-#go:hover { filter: brightness(1.1); }
-:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-:disabled { opacity: .55; }
-
-.latency { display: flex; flex-wrap: wrap; gap: 8px 40px; margin-top: 28px; }
-.latency div { display: flex; gap: 10px; align-items: baseline; }
+/* 结果 */
+.results { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 40px; max-width: 640px; margin: 20px auto 0; }
+.down { --c: var(--down); }
+.up { --c: var(--up); }
+.cell h2 { display: flex; align-items: center; gap: 8px; }
+.cell h2 svg { width: 22px; fill: none; stroke: var(--c); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cell small, .cell span { color: var(--soft); font-size: 14px; font-weight: 400; }
+.cell p { display: flex; align-items: baseline; gap: 12px; }
+.cell b { font-size: 52px; line-height: 1.2; font-weight: 300; letter-spacing: -.02em; }
+.spark { display: block; width: 100%; height: 40px; margin-top: 4px; border-bottom: 1px solid var(--rule); }
+.spark .line { fill: none; stroke: var(--c); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.spark .area { fill: var(--c); opacity: .18; }
+.latency { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 36px; margin-top: 12px; }
+.latency div { display: flex; gap: 8px; align-items: baseline; }
 .latency dt { color: var(--soft); font-size: 14px; }
-.latency dd { font-size: 18px; font-weight: 600; }
+.latency dd { font-weight: 600; }
 
-#trace, #history { margin-top: 36px; }
-.plot { position: relative; margin-top: 10px; padding: 0 0 24px 78px; font-size: 13px; color: var(--soft); }
-.plot svg { display: block; width: 100%; height: 170px; overflow: visible; }
-.plot path { fill: none; vector-effect: non-scaling-stroke; stroke-width: 2; stroke-linejoin: round; }
-.plot .grid { stroke: var(--rule); stroke-width: 1; }
-.plot path.down { stroke: var(--green); }
-.plot path.up { stroke: var(--orange); }
-.plot span { position: absolute; z-index: 1; }
-.plot .ymax, .plot .ymid { left: 0; width: 70px; text-align: right; line-height: 1; }
-.ymax { top: -7px; } .ymid { top: 78px; }
-.x0 { left: 78px; bottom: 0; } .x1 { right: 0; bottom: 0; }
+/* 中间：空闲时是圆形按钮，测速时换成仪表盘 */
+.stage { display: grid; place-items: center; min-height: 420px; }
+[data-state=done] .stage { min-height: 250px; }
+#dial { display: none; width: min(400px, 100%); text-align: center; }
+[data-state=running] #dial { display: block; }
+[data-state=running] #go { display: none; }
+#go {
+  position: relative; width: 210px; height: 210px; border-radius: 50%; font-size: 40px; font-weight: 500;
+  background: linear-gradient(var(--ground), var(--ground)) padding-box, linear-gradient(140deg, var(--down), var(--up)) border-box;
+  border: 3px solid transparent; transition: background-color .2s, scale .2s;
+}
+#go:hover { scale: 1.03; background: linear-gradient(#232b57, #232b57) padding-box, linear-gradient(140deg, var(--down), var(--up)) border-box; }
+#go:focus-visible { outline-offset: 8px; }
+#go::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid var(--down); opacity: 0; animation: pulse 3.2s ease-out infinite; pointer-events: none; }
+[data-state=done] #go { width: 150px; height: 150px; font-size: 22px; }
+[data-state=done] #go::after { animation: none; }
+@keyframes pulse { 0% { transform: scale(1); opacity: .6; } 60%, 100% { transform: scale(1.32); opacity: 0; } }
 
+#dial svg { display: block; width: 100%; }
+#dial .track, #dial .fill { fill: none; stroke-width: 26; }
+#dial .track { stroke: #262e55; }
+#dial .fill { stroke: url(#g-down); stroke-dasharray: 0 200; }
+#dial.up .fill { stroke: url(#g-up); }
+#dial text { fill: var(--ink); text-anchor: middle; font-size: 15px; }
+#dial .num { font-size: 50px; font-weight: 300; }
+#dial .unit { font-size: 15px; fill: var(--c); }
+#needle { transform-origin: 200px 200px; transform: rotate(135deg); }
+#stop { margin-top: 6px; padding: 6px 28px; border: 1px solid var(--rule); border-radius: 99px; color: var(--soft); font-size: 15px; }
+#stop:hover { color: var(--ink); border-color: var(--soft); }
+
+#verdict { max-width: 36em; margin: 12px auto 0; text-align: center; text-wrap: balance; min-height: 3.2em; }
+#verdict.bad { color: #ffb38a; }
+
+/* 两端设备 */
+.ends { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 72px; margin-top: 16px; }
+.ends div { display: flex; align-items: center; gap: 14px; }
+.ends svg { width: 30px; fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-linecap: round; }
+.ends b { display: block; font-weight: 600; line-height: 1.4; }
+.ends span { color: var(--soft); font-size: 14px; }
+
+/* 设置 */
+#controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: end; gap: 16px 28px; margin-top: 32px; transition: opacity .2s; }
+[data-state=running] #controls { opacity: .4; }
+fieldset { border: 0; padding: 0; min-width: 0; display: flex; }
+legend, .note { font-size: 14px; color: var(--soft); padding: 0; }
+legend { margin-bottom: 4px; }
+fieldset label { cursor: pointer; }
+fieldset input { position: absolute; opacity: 0; }
+fieldset span { display: block; height: 42px; line-height: 40px; padding: 0 18px; border: 1px solid var(--rule); margin-left: -1px; color: var(--soft); font-size: 15px; }
+fieldset label:first-of-type span { border-radius: 21px 0 0 21px; margin-left: 0; }
+fieldset label:last-of-type span { border-radius: 0 21px 21px 0; }
+fieldset input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--ground); font-weight: 500; }
+fieldset input:focus-visible + span { outline: 3px solid var(--down); outline-offset: 2px; }
+.note { display: grid; gap: 4px; flex: 0 1 230px; }
+#note { font: inherit; font-size: 16px; color: var(--ink); background: transparent; height: 42px; width: 100%; border: 1px solid var(--rule); border-radius: 21px; padding: 0 18px; }
+#note::placeholder { color: #8089ad; }
+
+/* 记录 */
+#history { margin-top: 56px; }
 table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 15px; }
 th { text-align: left; font-weight: 400; font-size: 14px; color: var(--soft); }
-th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--rule); }
+th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rule); }
 .n { text-align: right; padding-right: 24px; white-space: nowrap; }
-td.d { color: var(--green-text); font-weight: 600; }
-td.u { color: var(--orange-text); font-weight: 600; }
+td.d { color: var(--down); font-weight: 500; }
+td.u { color: var(--up); font-weight: 500; }
 td.dim { color: var(--soft); font-size: 14px; }
 td:first-child { overflow-wrap: anywhere; }
 td:last-child, th:last-child { padding-right: 0; text-align: right; }
-.del, #more { background: none; border: 0; color: var(--soft); font-size: 14px; padding: 6px 0; white-space: nowrap; }
+.del, #more { color: var(--soft); font-size: 14px; padding: 6px 0; white-space: nowrap; }
 .del:hover, #more:hover { color: var(--ink); text-decoration: underline; }
 #empty { color: var(--soft); margin-top: 6px; }
 .sr { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 
 @media (max-width: 640px) {
-  main { padding: 20px 16px 48px; }
-  .gauge { padding: 44px 20px 24px; }
-  .scale { inset: 0 20px; }
-  .speed b { font-size: 38px; }
-  #go { width: 100%; order: 1; }
-  #controls .note { flex-basis: 100%; }
-  #controls label { flex: 1; }
+  main { padding: 16px 16px 48px; }
+  .results { gap: 6px 20px; }
+  .cell b { font-size: 40px; }
+  .cell p { flex-wrap: wrap; column-gap: 8px; }
+  .latency { gap: 4px 20px; }
+  .stage { min-height: 390px; }
+  .ends { gap: 16px 28px; }
+  #controls { gap: 16px; }
+  fieldset span { padding: 0 11px; }
+  .note { flex: 1 1 100%; }
   thead { display: none; }
   tr { display: grid; grid-template-columns: 1fr auto auto; align-items: baseline; gap: 0 14px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
   td, td.n { border: 0; padding: 0; }
@@ -112,4 +126,4 @@ td:last-child, th:last-child { padding-right: 0; text-align: right; }
   td.time { grid-row: 2; grid-column: 2; }
   td:last-child { grid-row: 2; grid-column: 3; }
 }
-@media (prefers-reduced-motion: reduce) { .wire div { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #go::after { animation: none; } #go { transition: none; } }
