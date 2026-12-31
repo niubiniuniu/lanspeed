@@ -95,8 +95,9 @@ func (s *server) info(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	writeJSON(w, map[string]any{
-		"host": s.host, "place": place(clientIP(r)), "others": others, "version": version,
-		"local": clientIP(r).IsLoopback(),
+		"host": s.host, "ip": ip, "place": place(clientIP(r)), // ip 只发给访问者本人
+		"others": others, "version": version,
+		"local": clientIP(r).IsLoopback(), "lan": isLAN(clientIP(r)),
 	})
 }
 

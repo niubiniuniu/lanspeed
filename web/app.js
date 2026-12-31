@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const SHOW = 10; // 默认显示的记录条数
 
-let info = {}, results = [], showAll = false, abort = null;
+let info = {}, protocol = "", results = [], showAll = false, abort = null;
 
 /* ---------- 显示 ---------- */
 
@@ -86,10 +86,16 @@ function drawSparks(dur) {
 async function pingOnce(signal) {
   const url = "/api/ping?" + Math.random().toString(36).slice(2);
   const t0 = performance.now();
-  await fetch(url, { cache: "no-store", signal });
+  await (await fetch(url, { cache: "no-store", signal })).arrayBuffer();
   const whole = performance.now() - t0;
-  const e = performance.getEntriesByName(new URL(url, location.href).href).pop();
+  // 浏览器要过一小会儿才写入计时数据，最多等 60 毫秒
+  let e;
+  for (let i = 0; i < 6 && !e; i++) {
+    await sleep(i ? 12 : 0);
+    e = performance.getEntriesByName(new URL(url, location.href).href).pop();
+  }
   performance.clearResourceTimings();
+  if (e && e.nextHopProtocol) protocol = e.nextHopProtocol;
   return e && e.requestStart > 0 && e.responseStart > e.requestStart ? e.responseStart - e.requestStart : whole;
 }
 
@@ -203,19 +209,38 @@ function transfer(kind, dur, streams, signal) {
 
 /* ---------- 结论 ---------- */
 
+function lanVerdict(r, top) {
+  if (top >= 85 && top <= 100) return "速度停在百兆附近，多半有一段只协商到了 100M。换根网线试试（八根芯都要通），再看看交换机和路由器的网口是不是百兆。";
+  if (top >= 880 && top <= 1000) return "千兆已经跑满了。";
+  if (top >= 2150 && top <= 2500) return "2.5G 已经跑满了。";
+  if (top >= 8800) return "万兆已经跑满了。";
+  if (top < 85) return "低于百兆。用 Wi‑Fi 的话离路由器近一点、换 5 GHz 再测；插网线的话先查网线和网口。";
+  if (top < 880) return "高于百兆，没跑满千兆。Wi‑Fi 下这很常见；插着千兆网线的话，看看测速时服务器的 CPU 是否已经满载。";
+  return "超过了千兆。这个速度下瓶颈可能在浏览器或服务器 CPU，不一定是网络。";
+}
+
+function wanVerdict(r, top) {
+  const out = [top >= 880 && top <= 1000 ? "接近千兆，这条公网线路基本跑满了。"
+    : "这是你到服务器的公网速度，由你的宽带、服务器带宽和中间线路里最慢的一段决定。"];
+  if (protocol === "h2" || protocol === "h3") { /* 上下行差距多半是协议造成的，由后面的提示说明 */ }
+  else if (r.up * 2 <= r.down) out.push("上传比下载低很多，家用宽带通常都是这样。");
+  else if (r.down * 2 <= r.up) out.push("下载比上传慢很多，可能是线路拥堵，或服务器出口限速。");
+  if (r.ping >= 150) out.push(`到服务器的延迟有 ${fmtMs(r.ping)}，距离远也会拉低速度。`);
+  return out.join("");
+}
+
 function verdict(r) {
   const top = Math.max(r.down, r.up), low = Math.min(r.down, r.up);
   const out = [];
   if (info.local) out.push("你是在服务器本机上测的，结果不代表网络速度。");
-  else if (top >= 85 && top <= 100) out.push("速度停在百兆附近，多半有一段只协商到了 100M。换根网线试试（八根芯都要通），再看看交换机和路由器的网口是不是百兆。");
-  else if (top >= 880 && top <= 1000) out.push("千兆已经跑满了。");
-  else if (top >= 2150 && top <= 2500) out.push("2.5G 已经跑满了。");
-  else if (top >= 8800) out.push("万兆已经跑满了。");
-  else if (top < 85) out.push("低于百兆。用 Wi‑Fi 的话离路由器近一点、换 5 GHz 再测；插网线的话先查网线和网口。");
-  else if (top < 880) out.push("高于百兆，没跑满千兆。Wi‑Fi 下这很常见；插着千兆网线的话，看看测速时服务器的 CPU 是否已经满载。");
-  else out.push("超过了千兆。这个速度下瓶颈可能在浏览器或服务器 CPU，不一定是网络。");
-  if (low > 0 && top / low >= 2) out.push(`${r.down < r.up ? "下载" : "上传"}明显偏慢，只有另一方向的 ${Math.round(low / top * 100)}%。`);
+  else if (info.lan) {
+    out.push(lanVerdict(r, top));
+    if (low > 0 && top / low >= 2) out.push(`${r.down < r.up ? "下载" : "上传"}明显偏慢，只有另一方向的 ${Math.round(low / top * 100)}%。`);
+  } else out.push(wanVerdict(r, top));
   if (r.loaded - r.ping >= 30) out.push(`跑满时延迟会涨到 ${fmtMs(r.loaded)}，这时打游戏或开视频会议会卡。`);
+  // HTTP/2、HTTP/3 会把多条连接并成一条，延迟一高速度就上不去
+  const ver = { h2: "HTTP/2", h3: "HTTP/3" }[protocol];
+  if (ver) out.push(`网站反代用了 ${ver}，多条连接会并成一条，结果可能偏低。改用 HTTP/1.1 的方法见 README。`);
   return out.join("");
 }
 
@@ -325,7 +350,8 @@ async function loadInfo() {
   const res = await fetch("/api/info");
   if (!res.ok) throw new Error("HTTP " + res.status);
   info = await res.json();
-  $("me").textContent = info.place;
+  $("me").textContent = info.ip;
+  $("me-place").textContent = info.place === info.ip ? "" : info.place;
   $("host").textContent = info.host;
   $("addr").textContent = location.host;
 }
@@ -336,4 +362,7 @@ $("controls").onsubmit = e => e.preventDefault();
 $("more").onclick = () => { showAll = true; renderResults(); };
 try { $("note").value = localStorage.getItem("note") || ""; } catch {}
 $("note").onchange = () => { try { localStorage.setItem("note", $("note").value.trim()); } catch {} };
-loadInfo().then(loadResults).catch(() => { $("addr").textContent = "连不上服务器，刷新页面重试"; });
+loadInfo().then(() => {
+  say(info.lan ? "测这台设备到服务器之间的速度，和宽带无关。" : "测你到这台服务器的公网速度。");
+  return loadResults();
+}).catch(() => { $("addr").textContent = "连不上服务器，刷新页面重试"; });

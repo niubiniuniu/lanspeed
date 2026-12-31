@@ -66,6 +66,23 @@ podman run -d --name lanspeed --network host --restart unless-stopped \
 - 不想用 ghcr.io，可以在源码目录自己构建：`podman build -t lanspeed .`，然后把镜像地址写成 `localhost/lanspeed`。
 - 从二进制方式换过来：先 `stop`，再把原来 `data` 里的 `results.json` 复制到 `/mnt/lanspeed`。
 
+## 用 Caddy 反代
+
+HTTPS 网站默认使用 HTTP/2 和 HTTP/3，浏览器会把多条测速连接并成一条，延迟稍高就跑不快。给测速域名单独改成 HTTP/1.1 即可，其他网站不受影响：
+
+```
+speed.example.com {
+	tls {
+		alpn http/1.1
+	}
+	header Alt-Svc clear
+	reverse_proxy 127.0.0.1:8686
+}
+```
+
+用自己的证书时，写成 `tls /路径/证书.pem /路径/私钥.pem {`，里面照旧。
+`Alt-Svc clear` 让浏览器忘掉之前记住的 HTTP/3 地址。
+
 ## 参数
 
 | 参数 | 默认 | 说明 |
@@ -77,9 +94,9 @@ podman run -d --name lanspeed --network host --restart unless-stopped \
 
 ## 注意
 
-- **测速请直接打开 IP 和端口**，不要经过 Caddy。反代会多一次转发和加密，测出来偏低。
+- 测局域网请直接打开 IP 和端口，不要经过反代。
 - 经过同机的 Caddy 反代时，会从 `X-Forwarded-For` 识别访问者。公网地址默认被拒绝，要放行得加 `-allow-public`。
-- 公网访问者只显示地区（国内到市，国外到国家），公网 IP 不显示、不保存。外网访问者也看不到记录里的内网 IP。
+- 公网访问者只显示地区（国内到市，国外到国家），公网 IP 不保存，也不会出现在测速记录里；“本机”一栏的 IP 只有访问者自己能看到。外网访问者也看不到记录里的内网 IP。
 - 没有登录功能，局域网内的人都能测速、查看和删除记录。默认拒绝公网地址，请不要做端口转发。
 - 上传速度按服务器实际收到的字节数计算；平均值不含开头的提速阶段。
 - 千兆网口的实际上限约 940 Mbps，差的部分是以太网和 TCP 的协议开销。

@@ -107,7 +107,7 @@ func TestPlace(t *testing.T) {
 	}
 }
 
-// 公网 IP 不能出现在接口返回和保存的文件里，旧文件里的也要清掉。
+// 公网 IP 不能出现在测速记录里，旧文件里的也要清掉；访问者自己的 IP 只在 info 里返回给本人。
 func TestNoIPLeak(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "results.json")
 	os.WriteFile(path, []byte(`[{"id":2,"ip":"1.0.8.1","note":"旧"},{"id":1,"ip":"192.168.0.9","note":"内网"}]`), 0o644)
@@ -122,10 +122,13 @@ func TestNoIPLeak(t *testing.T) {
 	_, saved := do(t, "POST", ts.URL+"/api/results", "application/json", `{"down":1}`, pub...)
 	_, list := do(t, "GET", ts.URL+"/api/results", "", "", pub...)
 	file, _ := os.ReadFile(path)
-	for name, s := range map[string]string{"info": info, "保存": saved, "列表": list, "文件": string(file)} {
+	for name, s := range map[string]string{"保存": saved, "列表": list, "文件": string(file)} {
 		if strings.Contains(s, "1.0.8.1") || strings.Contains(s, "14.104.0.1") {
 			t.Errorf("%s 里出现了公网 IP：%s", name, s)
 		}
+	}
+	if !strings.Contains(info, "14.104.0.1") {
+		t.Errorf("本人应能看到自己的 IP：%s", info)
 	}
 	if !strings.Contains(info, "重庆市") || !strings.Contains(list, "广东省 广州市") {
 		t.Errorf("没有显示地区：%s %s", info, list)
