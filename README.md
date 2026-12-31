@@ -78,7 +78,18 @@ podman run -d --name lanspeed --network host --restart unless-stopped \
 ## 注意
 
 - **测速请直接打开 IP 和端口**，不要经过 Caddy。反代会多一次转发和加密，测出来偏低。
+- 经过同机的 Caddy 反代时，会从 `X-Forwarded-For` 识别访问者。公网地址默认被拒绝，要放行得加 `-allow-public`。
+- 公网访问者只显示地区（国内到市，国外到国家），公网 IP 不显示、不保存。外网访问者也看不到记录里的内网 IP。
 - 没有登录功能，局域网内的人都能测速、查看和删除记录。默认拒绝公网地址，请不要做端口转发。
 - 上传速度按服务器实际收到的字节数计算；平均值不含开头的提速阶段。
 - 千兆网口的实际上限约 940 Mbps，差的部分是以太网和 TCP 的协议开销。
 - 2.5G 以上时，浏览器和 CPU 可能先成为瓶颈，测出来的是下限。
+
+## 归属地数据
+
+`geo/geo.bin.gz` 由 [ip2region](https://github.com/lionsoul2014/ip2region)（Apache-2.0 / MIT）的数据精简而来，查询在本机完成，不调用外部接口。
+想更新时，下载它 `data` 目录里的 `ipv4_source.txt` 和 `ipv6_source.txt`，然后执行：
+
+```sh
+go run ./tools/geogen ipv4_source.txt ipv6_source.txt
+```

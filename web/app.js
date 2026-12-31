@@ -301,7 +301,7 @@ function renderResults() {
     cell(fmtSpeed(r.down), "n d").title = "下载 Mbps";
     cell(fmtSpeed(r.up), "n u").title = "上传 Mbps";
     cell(fmtMs(r.ping), "n ping");
-    cell(`${r.device} ${r.ip}`, "dim dev");
+    cell(`${r.device} ${r.place}`, "dim dev");
     cell(fmtTime(r.time), "dim time");
     const del = document.createElement("button");
     del.type = "button"; del.className = "del"; del.textContent = "删除";
@@ -325,7 +325,7 @@ async function loadInfo() {
   const res = await fetch("/api/info");
   if (!res.ok) throw new Error("HTTP " + res.status);
   info = await res.json();
-  $("me").textContent = info.ip;
+  $("me").textContent = info.place;
   $("host").textContent = info.host;
   $("addr").textContent = location.host;
 }

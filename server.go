@@ -9,6 +9,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -94,7 +95,7 @@ func (s *server) info(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	writeJSON(w, map[string]any{
-		"host": s.host, "ip": ip, "others": others, "version": version,
+		"host": s.host, "place": place(clientIP(r)), "others": others, "version": version,
 		"local": clientIP(r).IsLoopback(),
 	})
 }
@@ -192,7 +193,15 @@ func (s *server) up(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) listResults(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.store.List())
+	list := s.store.List()
+	if !isLAN(clientIP(r)) { // 外网访问者不需要知道内网有哪些 IP
+		for i := range list {
+			if ip, err := netip.ParseAddr(list[i].Place); err == nil && isPrivate(ip) {
+				list[i].Place = "局域网"
+			}
+		}
+	}
+	writeJSON(w, list)
 }
 
 func (s *server) addResult(w http.ResponseWriter, r *http.Request) {
@@ -218,7 +227,7 @@ func (s *server) addResult(w http.ResponseWriter, r *http.Request) {
 	}
 	in.Note = string(note)
 	in.Time = time.Now()
-	in.IP = clientIP(r).String()
+	in.Place = place(clientIP(r))
 	in.Device = deviceName(r.UserAgent())
 	saved, err := s.store.Add(in)
 	if err != nil {

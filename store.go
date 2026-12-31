@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,7 +18,7 @@ const maxResults = 500
 type Result struct {
 	ID      int64     `json:"id"`
 	Time    time.Time `json:"time"`
-	IP      string    `json:"ip"`
+	Place   string    `json:"place"` // 内网 IP，或公网访问者的地区；不保存公网 IP
 	Device  string    `json:"device"`
 	Note    string    `json:"note"`
 	Down    float64   `json:"down"`    // Mbps
@@ -48,6 +50,26 @@ func openStore(path string) (*Store, error) {
 	}
 	if err := json.Unmarshal(b, &s.list); err != nil {
 		return nil, err
+	}
+	// 旧版本的记录里存的是 ip，换成 place，顺便清掉文件里的公网 IP
+	var old []struct {
+		IP string `json:"ip"`
+	}
+	if err := json.Unmarshal(b, &old); err != nil {
+		return nil, err
+	}
+	changed := false
+	for i, o := range old {
+		if o.IP != "" {
+			ip, _ := netip.ParseAddr(o.IP)
+			s.list[i].Place = place(ip)
+			changed = true
+		}
+	}
+	if changed {
+		if err := s.save(s.list); err != nil {
+			log.Printf("旧记录里的 IP 没能清理：%v", err)
+		}
 	}
 	return s, nil
 }

@@ -3,9 +3,11 @@ package main
 import (
 	"bufio"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -62,6 +64,77 @@ func TestPublicBlocked(t *testing.T) {
 	}
 	if c, b := do(t, "GET", ts.URL+"/api/info", "", "", "X-Forwarded-For", "192.168.1.9"); c != 200 || !strings.Contains(b, `"192.168.1.9"`) {
 		t.Errorf("反代后的内网地址应放行：%d %s", c, b)
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	own := ""
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() {
+			own = n.IP.String()
+		}
+	}
+	for _, c := range [][3]string{
+		{"127.0.0.1", "8.8.8.8", "8.8.8.8"},
+		{own, "8.8.8.8", "8.8.8.8"},             // 反代写的是本机局域网 IP
+		{"192.0.2.77", "8.8.8.8", "192.0.2.77"}, // 其他设备伪造的请求头不采信
+		{"127.0.0.1", "", "127.0.0.1"},
+	} {
+		if c[0] == "" {
+			continue
+		}
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = net.JoinHostPort(c[0], "1234")
+		if c[1] != "" {
+			r.Header.Set("X-Forwarded-For", c[1])
+		}
+		if got := clientIP(r).String(); got != c[2] {
+			t.Errorf("来自 %s、XFF=%q：得到 %s，应为 %s", c[0], c[1], got, c[2])
+		}
+	}
+}
+
+func TestPlace(t *testing.T) {
+	for ip, want := range map[string]string{
+		"192.168.0.230": "192.168.0.230", "8.8.8.8": "美国", "1.0.8.1": "广东省 广州市",
+		"14.104.0.1": "重庆市", "1.32.193.1": "香港特别行政区", "255.1.1.1": "公网",
+		"2001:250:3003::1": "广东省 汕头市", "2001:250:400::9": "北京市",
+	} {
+		if got := place(netip.MustParseAddr(ip)); got != want {
+			t.Errorf("place(%s) = %q，应为 %q", ip, got, want)
+		}
+	}
+}
+
+// 公网 IP 不能出现在接口返回和保存的文件里，旧文件里的也要清掉。
+func TestNoIPLeak(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "results.json")
+	os.WriteFile(path, []byte(`[{"id":2,"ip":"1.0.8.1","note":"旧"},{"id":1,"ip":"192.168.0.9","note":"内网"}]`), 0o644)
+	st, err := openStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(newServer(st, fstest.MapFS{}, true))
+	defer ts.Close()
+	pub := []string{"X-Forwarded-For", "14.104.0.1"}
+	_, info := do(t, "GET", ts.URL+"/api/info", "", "", pub...)
+	_, saved := do(t, "POST", ts.URL+"/api/results", "application/json", `{"down":1}`, pub...)
+	_, list := do(t, "GET", ts.URL+"/api/results", "", "", pub...)
+	file, _ := os.ReadFile(path)
+	for name, s := range map[string]string{"info": info, "保存": saved, "列表": list, "文件": string(file)} {
+		if strings.Contains(s, "1.0.8.1") || strings.Contains(s, "14.104.0.1") {
+			t.Errorf("%s 里出现了公网 IP：%s", name, s)
+		}
+	}
+	if !strings.Contains(info, "重庆市") || !strings.Contains(list, "广东省 广州市") {
+		t.Errorf("没有显示地区：%s %s", info, list)
+	}
+	if strings.Contains(list, "192.168.0.9") {
+		t.Error("外网访问者看到了内网 IP")
+	}
+	if _, lan := do(t, "GET", ts.URL+"/api/results", "", ""); !strings.Contains(lan, "192.168.0.9") {
+		t.Error("局域网内应能看到内网 IP")
 	}
 }
 

@@ -17,7 +17,7 @@ func clientIP(r *http.Request) netip.Addr {
 		return netip.Addr{}
 	}
 	ip := ap.Addr().Unmap().WithZone("")
-	if ip.IsLoopback() {
+	if isOwnAddr(ip) {
 		if xff := r.Header.Values("X-Forwarded-For"); len(xff) > 0 {
 			parts := strings.Split(xff[len(xff)-1], ",")
 			fwd, err := netip.ParseAddr(strings.TrimSpace(parts[len(parts)-1]))
@@ -30,15 +30,33 @@ func clientIP(r *http.Request) netip.Addr {
 	return ip
 }
 
-// isLAN 判断地址是否属于局域网。
-func isLAN(ip netip.Addr) bool {
-	if !ip.IsValid() {
-		return false
-	}
-	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || cgnat.Contains(ip) {
+// isOwnAddr 判断地址是不是本机的。反代写 127.0.0.1 或本机的局域网 IP，都算来自本机。
+func isOwnAddr(ip netip.Addr) bool {
+	if ip.IsLoopback() {
 		return true
 	}
-	if ip.Is4() {
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			if own, ok := netip.AddrFromSlice(n.IP); ok && own.Unmap() == ip {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isPrivate 判断地址是否只在内网有效，这类地址显示出来不会暴露访问者。
+func isPrivate(ip netip.Addr) bool {
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || cgnat.Contains(ip)
+}
+
+// isLAN 判断地址是否属于局域网。
+func isLAN(ip netip.Addr) bool {
+	if isPrivate(ip) {
+		return true
+	}
+	if !ip.IsValid() || ip.Is4() {
 		return false
 	}
 	// 内网设备常带公网 IPv6：和本机某块网卡同一个 /64 就算局域网。
