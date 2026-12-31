@@ -19,12 +19,15 @@ jobs:
           go-version: stable
           cache: false
       - run: go vet . && go test .
-      - name: 编译 amd64 和 arm64
+      - name: 编译 Linux 和 Windows 的 amd64、arm64
         env:
           CGO_ENABLED: "0"
         run: |
-          for arch in amd64 arm64; do
-            GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o "dist/lanspeed-linux-$arch" .
+          for os in linux windows; do
+            ext=""; if [ $os = windows ]; then ext=.exe; fi
+            for arch in amd64 arm64; do
+              GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o "dist/lanspeed-$os-$arch$ext" .
+            done
           done
       - uses: actions/upload-artifact@v7
         with:
@@ -34,11 +37,41 @@ jobs:
         with:
           name: lanspeed-linux-arm64
           path: dist/lanspeed-linux-arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lanspeed-windows-amd64
+          path: dist/lanspeed-windows-amd64.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lanspeed-windows-arm64
+          path: dist/lanspeed-windows-arm64.exe
       - name: 发布 Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
+
+  # 在真实的 Windows 上跑一遍测试和后台命令
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - run: go test .
+      - name: 检查 start、restart、status、stop
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          go build -o lanspeed.exe .
+          ./lanspeed.exe start
+          curl.exe -fsS http://127.0.0.1:8686/api/info
+          ./lanspeed.exe restart -addr :9000
+          curl.exe -fsS http://127.0.0.1:9000/api/info
+          ./lanspeed.exe status
+          ./lanspeed.exe stop
 
   # 容器镜像：默认分支更新 latest，打标签时再加上版本号
   image:

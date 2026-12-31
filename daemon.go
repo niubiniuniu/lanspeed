@@ -8,17 +8,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
-// 后台进程继承的文件描述符：3 是上了锁的状态文件，4 用来通知“已启动”。
-// 锁跟着进程走，进程一退出就自动释放，不会因断电或被杀而误判为仍在运行。
-const (
-	daemonEnv = "LANSPEED_DAEMON"
-	readyFD   = 4
-)
+// 后台进程在运行期间一直锁着状态文件，一退出系统就自动解锁，不会因断电或被杀而误判为仍在运行。
+// 加锁、启动、结束进程的做法各系统不同，见 daemon_unix.go 和 daemon_windows.go。
+
+// daemonEnv 的值是启动通知管道的编号，有值就说明自己是后台进程。
+const daemonEnv = "LANSPEED_DAEMON"
 
 type daemonState struct {
 	PID  int      `json:"pid"`
@@ -31,11 +30,14 @@ func exePath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.EvalSymlinks(p)
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real, nil
+	}
+	return p, nil // Windows 的某些虚拟磁盘上解析会失败，直接用原路径
 }
 
-func statePath(exe string) string { return exe + ".pid" }
-func logPath(exe string) string   { return exe + ".log" }
+func statePath(exe string) string { return strings.TrimSuffix(exe, ".exe") + ".pid" }
+func logPath(exe string) string   { return strings.TrimSuffix(exe, ".exe") + ".log" }
 
 // lockState 打开状态文件并尝试加锁。running 为真表示后台进程正持有锁。
 func lockState(exe string) (f *os.File, running bool, err error) {
@@ -43,15 +45,12 @@ func lockState(exe string) (f *os.File, running bool, err error) {
 	if err != nil {
 		return nil, false, err
 	}
-	err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-	if errors.Is(err, syscall.EWOULDBLOCK) {
-		return f, true, nil
-	}
+	ok, err := tryLock(f)
 	if err != nil {
 		f.Close()
 		return nil, false, err
 	}
-	return f, false, nil
+	return f, !ok, nil
 }
 
 func readState(exe string) (st daemonState, err error) {
@@ -89,11 +88,8 @@ func startDaemon(exe string, args []string) error {
 	defer pr.Close()
 
 	cmd := exec.Command(exe, args...)
-	cmd.Env = append(os.Environ(), daemonEnv+"=1")
 	cmd.Stdout, cmd.Stderr = logFile, logFile
-	cmd.ExtraFiles = []*os.File{lock, pw}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // 脱离终端，关掉 SSH 也不受影响
-	err = cmd.Start()
+	err = spawn(cmd, lock, pw)
 	pw.Close()
 	if err != nil {
 		return err
@@ -119,15 +115,19 @@ func startDaemon(exe string, args []string) error {
 }
 
 // notifyReady 由后台进程在监听成功后调用。
-func notifyReady(urls []string) {
-	if os.Getenv(daemonEnv) == "" {
-		return
+func notifyReady(exe string, urls []string) error {
+	fd, err := strconv.ParseUint(os.Getenv(daemonEnv), 10, 64)
+	if err != nil {
+		return nil // 前台运行
 	}
-	f := os.NewFile(readyFD, "ready")
+	if err := holdLock(exe); err != nil {
+		return err
+	}
+	f := os.NewFile(uintptr(fd), "ready")
 	for _, u := range urls {
 		fmt.Fprintf(f, "  %s\n", u)
 	}
-	f.Close()
+	return f.Close()
 }
 
 // stopDaemon 停止后台进程，返回它原来是否在运行。
@@ -144,15 +144,15 @@ func stopDaemon(exe string) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	if err := syscall.Kill(st.PID, syscall.SIGTERM); err != nil {
-		return true, fmt.Errorf("无法停止 PID %d：%w", st.PID, err)
+	if err := terminate(st.PID, false); err != nil {
+		return true, err
 	}
 	for i := range 100 {
-		if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil {
+		if ok, _ := tryLock(lock); ok {
 			return true, nil
 		}
 		if i == 50 { // 5 秒还没退出就强制结束
-			syscall.Kill(st.PID, syscall.SIGKILL)
+			terminate(st.PID, true)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

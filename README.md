@@ -1,11 +1,11 @@
 # lanspeed 局域网测速
 
-在 Alpine 上运行一个程序，局域网里的手机、电脑用浏览器打开就能测到服务器的下载、上传和延迟。
+在 Alpine 等 Linux 或 Windows 上运行一个程序，局域网里的手机、电脑用浏览器打开就能测到服务器的下载、上传和延迟。
 只用 Go 标准库，网页内嵌在程序里，静态编译，不依赖 glibc。
 
 ## 编译
 
-推送到 GitHub 后 Actions 会自动编译 amd64 和 arm64，在 Actions 页面下载产物。
+推送到 GitHub 后 Actions 会自动编译 Linux 和 Windows 的 amd64、arm64，在 Actions 页面下载产物。
 打标签会同时发布到 Release：
 
 ```sh
@@ -34,6 +34,20 @@ chmod +x lanspeed-linux-amd64
 | 不带命令 | 在前台运行，按 Ctrl+C 停止 |
 
 程序所在目录会生成 `data`（测速记录）、`<程序名>.log`（日志）和 `<程序名>.pid`（运行状态），所以该目录要能写入。
+
+## 在 Windows 上运行
+
+普通电脑用 `lanspeed-windows-amd64.exe`，ARM 电脑用 `lanspeed-windows-arm64.exe`。命令和参数与 Linux 完全一样，在程序所在目录打开终端：
+
+```powershell
+.\lanspeed-windows-amd64.exe start
+.\lanspeed-windows-amd64.exe start -addr :9000 -data D:\lanspeed
+.\lanspeed-windows-amd64.exe stop
+```
+
+直接双击则在前台运行，关掉窗口就停止。
+第一次启动时 Windows 防火墙会询问，要允许“专用网络”，否则其他设备打不开。
+升级前先 `stop`，程序运行时文件无法替换。
 
 ## 用 Podman 容器运行
 

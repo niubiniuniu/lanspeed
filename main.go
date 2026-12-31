@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -23,6 +24,16 @@ var webFS embed.FS
 
 // 编译时由 -ldflags "-X main.version=..." 写入
 var version = "dev"
+
+func init() {
+	// Windows 从注册表读文件类型，有些电脑会把 .js 认成纯文本，浏览器就不执行了
+	for ext, t := range map[string]string{
+		".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+		".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
+	} {
+		mime.AddExtensionType(ext, t)
+	}
+}
 
 func main() {
 	exe, err := exePath()
@@ -103,7 +114,9 @@ func main() {
 	for _, u := range urls {
 		log.Printf("  %s", u)
 	}
-	notifyReady(urls)
+	if err := notifyReady(exe, urls); err != nil {
+		log.Fatal(err)
+	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
