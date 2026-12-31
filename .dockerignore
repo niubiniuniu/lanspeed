@@ -1,0 +1,9 @@
+.git
+.github
+dist
+data
+lanspeed
+*.log
+*.pid
+*.md
+compose.yaml

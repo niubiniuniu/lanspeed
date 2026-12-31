@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>局域网测速</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>局域网测速</h1>
+    <p id="route">正在连接服务器…</p>
+  </header>
+
+  <section class="gauge" aria-label="测速结果">
+    <div class="scale" aria-hidden="true">
+      <i style="--at:25%">10M</i><i style="--at:50%">百兆</i><i style="--at:75%">千兆</i><i style="--at:85%">2.5G</i><i style="--at:100%">万兆</i>
+    </div>
+    <div class="lane down" id="lane-down">
+      <h2>下载</h2>
+      <p class="speed"><b>0</b> Mbps <span></span></p>
+      <div class="wire"><div></div></div>
+    </div>
+    <div class="lane up" id="lane-up">
+      <h2>上传</h2>
+      <p class="speed"><b>0</b> Mbps <span></span></p>
+      <div class="wire"><div></div></div>
+    </div>
+  </section>
+
+  <p id="verdict" role="status">测的是这台设备到服务器之间的速度，和宽带无关。</p>
+
+  <form id="controls">
+    <button id="go" type="submit">开始测速</button>
+    <label class="note">位置备注 <input id="note" maxlength="30" placeholder="如：卧室 Wi‑Fi" autocomplete="off"></label>
+    <label>每项时长 <select id="dur"><option value="5">5 秒</option><option value="10" selected>10 秒</option><option value="20">20 秒</option></select></label>
+    <label>连接数 <select id="streams"><option value="4" selected>4 条</option><option value="1">1 条</option></select></label>
+  </form>
+
+  <dl class="latency">
+    <div><dt>空闲延迟</dt><dd id="m-ping">–</dd></div>
+    <div><dt>抖动</dt><dd id="m-jitter">–</dd></div>
+    <div><dt>满载延迟</dt><dd id="m-loaded">–</dd></div>
+  </dl>
+
+  <section id="trace" hidden>
+    <h2>速度曲线</h2>
+    <div class="plot">
+      <span class="ymax"></span><span class="ymid"></span>
+      <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+        <path class="grid" d="M0 0H1000M0 100H1000M0 200H1000"/>
+        <path class="down" id="p-down"/><path class="up" id="p-up"/>
+      </svg>
+      <span class="x0">0 秒</span><span class="x1"></span>
+    </div>
+  </section>
+
+  <section id="history">
+    <h2>测速记录</h2>
+    <p id="empty" hidden>还没有记录。测完一次会自动存到服务器，所有设备都能看到。</p>
+    <table hidden>
+      <thead><tr><th>位置</th><th class="n">下载</th><th class="n">上传</th><th class="n">延迟</th><th>设备</th><th>时间</th><th><span class="sr">操作</span></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <button id="more" type="button" hidden>显示全部</button>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

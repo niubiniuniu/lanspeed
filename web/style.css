@@ -1,0 +1,115 @@
+/* 配色取自 T568B 网线：绿对收、橙对发，正好对应下载和上传 */
+:root {
+  --ground: #e8edef; --sheet: #f8fafa; --ink: #18272f; --soft: #52646e; --rule: #c3ced3;
+  --green: #14895a; --green-text: #0b6b45; --orange: #e27418; --orange-text: #a34a04;
+  --blue: #1f5a92; --on-blue: #fff; --tip: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #17232b; --sheet: #1f2e37; --ink: #e4ecef; --soft: #9fb1ba; --rule: #3a4c57;
+    --green: #35b578; --green-text: #5fd09b; --orange: #f08a35; --orange-text: #f9a765;
+    --blue: #7db6ea; --on-blue: #10202c; --tip: #e4ecef;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body {
+  background: var(--ground); color: var(--ink);
+  font: 16px/1.6 "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main { max-width: 860px; margin: 0 auto; padding: 32px 24px 64px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 24px; }
+h1 { font-size: 22px; font-weight: 600; }
+h2 { font-size: 15px; font-weight: 600; }
+#route { color: var(--soft); font-size: 14px; }
+
+/* 两根线共用一把对数刻度尺 */
+.gauge { position: relative; background: var(--sheet); margin-top: 20px; padding: 44px 28px 32px; border-radius: 4px; }
+.scale { position: absolute; inset: 0 28px; pointer-events: none; }
+.scale i {
+  position: absolute; left: var(--at); top: 12px; bottom: 0; font-style: normal; font-size: 13px; color: var(--soft);
+  transform: translateX(-50%); white-space: nowrap;
+}
+.scale i::after { content: ""; position: absolute; left: 50%; top: 26px; bottom: 0; width: 1px; background: var(--rule); }
+.lane { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 14px; padding-top: 18px; }
+.lane h2, .speed { background: var(--sheet); }
+.speed { justify-self: start; padding-right: 12px; color: var(--soft); font-size: 15px; }
+.speed b { font-size: 46px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+.speed span { margin-left: 8px; }
+.down h2, .down .speed b { color: var(--green-text); }
+.up h2, .up .speed b { color: var(--orange-text); }
+.wire { grid-column: 1 / -1; height: 16px; margin-top: 8px; background: var(--ground); border-radius: 2px; overflow: hidden; }
+.wire div { height: 100%; width: 0; background: var(--c); transition: width .15s linear; }
+.down { --c: var(--green); }
+.up { --c: var(--orange); }
+/* 测量中是花线，测完变纯色线 */
+.running .wire div {
+  background: repeating-linear-gradient(115deg, var(--c) 0 14px, var(--tip) 14px 20px);
+  background-size: 200% 100%;
+}
+
+#verdict { margin: 18px 0; min-height: 3.2em; max-width: 44em; }
+#verdict.bad { color: var(--orange-text); }
+
+#controls { display: flex; flex-wrap: wrap; align-items: end; gap: 14px 18px; }
+#controls label { display: grid; gap: 2px; font-size: 14px; color: var(--soft); }
+#controls .note { flex: 1 1 180px; }
+input, select {
+  font: inherit; font-size: 16px; color: var(--ink); background: var(--sheet); height: 44px; width: 100%;
+  border: 1px solid var(--rule); border-radius: 4px; padding: 0 10px;
+}
+button { font: inherit; cursor: pointer; }
+#go { height: 44px; min-width: 140px; border: 0; border-radius: 4px; background: var(--blue); color: var(--on-blue); font-weight: 600; }
+#go:hover { filter: brightness(1.1); }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+:disabled { opacity: .55; }
+
+.latency { display: flex; flex-wrap: wrap; gap: 8px 40px; margin-top: 28px; }
+.latency div { display: flex; gap: 10px; align-items: baseline; }
+.latency dt { color: var(--soft); font-size: 14px; }
+.latency dd { font-size: 18px; font-weight: 600; }
+
+#trace, #history { margin-top: 36px; }
+.plot { position: relative; margin-top: 10px; padding: 0 0 24px 78px; font-size: 13px; color: var(--soft); }
+.plot svg { display: block; width: 100%; height: 170px; overflow: visible; }
+.plot path { fill: none; vector-effect: non-scaling-stroke; stroke-width: 2; stroke-linejoin: round; }
+.plot .grid { stroke: var(--rule); stroke-width: 1; }
+.plot path.down { stroke: var(--green); }
+.plot path.up { stroke: var(--orange); }
+.plot span { position: absolute; z-index: 1; }
+.plot .ymax, .plot .ymid { left: 0; width: 70px; text-align: right; line-height: 1; }
+.ymax { top: -7px; } .ymid { top: 78px; }
+.x0 { left: 78px; bottom: 0; } .x1 { right: 0; bottom: 0; }
+
+table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 15px; }
+th { text-align: left; font-weight: 400; font-size: 14px; color: var(--soft); }
+th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--rule); }
+.n { text-align: right; padding-right: 24px; white-space: nowrap; }
+td.d { color: var(--green-text); font-weight: 600; }
+td.u { color: var(--orange-text); font-weight: 600; }
+td.dim { color: var(--soft); font-size: 14px; }
+td:first-child { overflow-wrap: anywhere; }
+td:last-child, th:last-child { padding-right: 0; text-align: right; }
+.del, #more { background: none; border: 0; color: var(--soft); font-size: 14px; padding: 6px 0; white-space: nowrap; }
+.del:hover, #more:hover { color: var(--ink); text-decoration: underline; }
+#empty { color: var(--soft); margin-top: 6px; }
+.sr { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+
+@media (max-width: 640px) {
+  main { padding: 20px 16px 48px; }
+  .gauge { padding: 44px 20px 24px; }
+  .scale { inset: 0 20px; }
+  .speed b { font-size: 38px; }
+  #go { width: 100%; order: 1; }
+  #controls .note { flex-basis: 100%; }
+  #controls label { flex: 1; }
+  thead { display: none; }
+  tr { display: grid; grid-template-columns: 1fr auto auto; align-items: baseline; gap: 0 14px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+  td, td.n { border: 0; padding: 0; }
+  td.ping { display: none; }
+  td.dev { grid-row: 2; grid-column: 1; }
+  td.time { grid-row: 2; grid-column: 2; }
+  td:last-child { grid-row: 2; grid-column: 3; }
+}
+@media (prefers-reduced-motion: reduce) { .wire div { transition: none; } }

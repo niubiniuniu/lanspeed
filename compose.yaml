@@ -1,0 +1,13 @@
+services:
+  lanspeed:
+    image: ghcr.io/你的GitHub用户名/lanspeed:latest   # 用户名要全小写
+    container_name: lanspeed
+    # 必须用 host 网络：默认的桥接会多一层转发，测速偏低，还会看不到设备的真实 IP
+    network_mode: host
+    command: ["-addr", ":8686"]   # 换端口改这里
+    volumes:
+      - /mnt/lanspeed:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    restart: unless-stopped
