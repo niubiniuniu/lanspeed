@@ -201,6 +201,8 @@ function transfer(kind, dur, streams, signal) {
       await sleep(1000);
       while (!finished) {
         loaded.push(await pingOnce(stop.signal));
+        // 测速中显示最近 3 次的中间值，全部测完再换成整体的中间值
+        if (!finished) $("m-loaded").textContent = fmtMs(median(loaded.slice(-3)));
         await sleep(250);
       }
     })().catch(() => {});
