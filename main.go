@@ -1,4 +1,4 @@
-// lanspeed：局域网测速服务端。单文件运行，网页内嵌在程序里。
+// lanspeed：网络测速服务端。单文件运行，网页内嵌在程序里。
 package main
 
 import (

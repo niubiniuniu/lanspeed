@@ -106,7 +106,12 @@ func (s *server) down(w http.ResponseWriter, r *http.Request) {
 	defer s.track(r)()
 	w.Header().Set("Content-Type", "application/octet-stream")
 	rc := http.NewResponseController(w)
-	for end := time.Now().Add(maxStream); time.Now().Before(end); {
+	limit := maxStream
+	// 浏览器会说明要测多久，到点就停，免得断开的消息没传到时还在白发
+	if sec, err := strconv.Atoi(r.URL.Query().Get("sec")); err == nil && sec > 0 && time.Duration(sec)*time.Second < limit {
+		limit = time.Duration(sec) * time.Second
+	}
+	for end := time.Now().Add(limit); time.Now().Before(end); {
 		rc.SetWriteDeadline(time.Now().Add(stallTimeout))
 		if _, err := w.Write(s.payload); err != nil {
 			return

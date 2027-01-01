@@ -121,18 +121,41 @@ function rate(samples, from) {
   return b[0] > a[0] ? (b[1] - a[1]) * 8 / (b[0] - a[0]) / 1000 : 0;
 }
 
+const START_WAIT = 15000; // 建立连接到第一批数据，最多等多久
+const STALL_WAIT = 10000; // 中途断流，最多等多久
+
+// 上传用的随机数据只生成一次，几条连接共用，手机上省内存也省时间
+let payload;
+function uploadBody() {
+  if (!payload) {
+    const piece = new Uint8Array(1 << 20);
+    for (let i = 0; i < piece.length; i += 65536) crypto.getRandomValues(piece.subarray(i, i + 65536));
+    payload = new Blob(Array(32).fill(piece));
+  }
+  return payload;
+}
+
+class StallError extends Error {}
+
 function transfer(kind, dur, streams, signal) {
   return new Promise((resolve, reject) => {
     const samples = [], loaded = [], workers = [];
     const stop = new AbortController();
     const limit = dur * 1000;
-    let finished = false, timer, lastData = performance.now();
+    let finished = false, flowing = false, lastData = performance.now();
+    const timer = setInterval(() => {
+      if (performance.now() - lastData > (flowing ? STALL_WAIT : START_WAIT)) finish(new StallError());
+    }, 500);
 
     const finish = err => {
       if (finished) return;
       finished = true;
       clearInterval(timer);
-      workers.forEach(w => w.terminate());
+      clearInterval(sampler);
+      workers.forEach(w => {
+        w.postMessage({ stop: true });
+        setTimeout(() => w.terminate(), 1000);
+      });
       stop.abort();
       signal.removeEventListener("abort", onAbort);
       if (err) return reject(err);
@@ -153,7 +176,10 @@ function transfer(kind, dur, streams, signal) {
     };
     const push = (t, bytes) => {
       if (finished) return;
-      if (!samples.length || bytes > samples[samples.length - 1][1]) lastData = performance.now();
+      if (bytes > (samples.length ? samples[samples.length - 1][1] : 0)) {
+        flowing = true;
+        lastData = performance.now();
+      }
       samples.push([t, bytes]);
       const now = rate(samples, t - 600);
       curves[kind].push([t, now]);
@@ -162,20 +188,17 @@ function transfer(kind, dur, streams, signal) {
       drawSparks(dur);
       if (t >= limit) finish();
     };
-    let total = 0;
+    let total = 0, sampler;
 
     if (kind === "down") {
-      const t0 = performance.now();
-      spawn({ kind });
-      timer = setInterval(() => {
+      let t0 = performance.now();
+      spawn({ kind, url: "/api/down?sec=" + (dur + START_WAIT / 1000) });
+      sampler = setInterval(() => {
+        if (!total) t0 = performance.now(); // 从真正收到数据时起算
         push(performance.now() - t0, total);
-        if (performance.now() - lastData > 6000) finish(new Error("6 秒没有收到数据"));
       }, 100);
     } else {
       const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("");
-      timer = setInterval(() => {
-        if (performance.now() - lastData > 6000) finish(new Error("6 秒没有传出数据"));
-      }, 500);
       (async () => {
         const res = await fetch("/api/up/stat?id=" + id, { signal: stop.signal });
         if (!res.ok) throw new Error(await res.text());
@@ -183,18 +206,18 @@ function transfer(kind, dur, streams, signal) {
         let buf = "", t0 = null;
         for (;;) {
           const { done, value } = await reader.read();
-          if (done) throw new Error("服务器中断了连接");
+          if (done) throw new StallError();
           buf += value;
           const parts = buf.split("\n\n");
           buf = parts.pop();
           for (const p of parts) {
             const { t, b } = JSON.parse(p.slice(6));
-            if (t0 === null) spawn({ kind, id }); // 会话建立后再开始上传
+            if (t0 === null) spawn({ kind, url: "/api/up?id=" + id, body: uploadBody() }); // 会话建立后再开始上传
             if (t0 === null || b === 0) t0 = t;   // 从真正收到数据时起算
             push(t - t0, b);
           }
         }
-      })().catch(finish);
+      })().catch(e => finish(e instanceof TypeError ? new StallError() : e)); // TypeError 是连接断开
     }
 
     (async () => { // 边跑满带宽边测延迟
@@ -248,7 +271,7 @@ function verdict(r) {
 
 /* ---------- 流程 ---------- */
 
-async function run() {
+async function run(byKeyboard) {
   abort = new AbortController();
   const { signal } = abort;
   const form = new FormData($("controls")); // 要在禁用选项之前读取
@@ -259,7 +282,7 @@ async function run() {
   setCell("down", 0); setCell("up", 0);
   ["ping", "jitter", "loaded"].forEach(k => $("m-" + k).textContent = "–");
   setState("running");
-  $("stop").focus({ preventScroll: true });
+  if (byKeyboard) $("stop").focus({ preventScroll: true });
   scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
   try {
@@ -276,7 +299,21 @@ async function run() {
       $("dial").className = kind;
       $("dial-unit").textContent = name + " Mbps";
       setDial(0);
-      const t = await transfer(kind, dur, streams, signal);
+      let t;
+      try {
+        t = await transfer(kind, dur, streams, signal);
+      } catch (e) {
+        if (!(e instanceof StallError)) throw e;
+        // 断流多半是线路一时不通，缓一下自动重来一次
+        say(`${name}断流了，正在重试…`);
+        await sleep(1500);
+        if (signal.aborted) throw new DOMException("已停止", "AbortError");
+        curves[kind] = [];
+        setCell(kind, 0);
+        t = await transfer(kind, dur, streams, signal).catch(e => {
+          throw e instanceof StallError ? Object.assign(e, { phase: name, r }) : e;
+        });
+      }
       r[kind] = t.mbps;
       loaded.push(...t.loaded);
       setCell(kind, t.mbps);
@@ -296,11 +333,17 @@ async function run() {
     await loadResults();
   } catch (e) {
     if (e.name === "AbortError") say("已停止，这次没有保存。");
-    else say(`测速中断：${e.message}。确认服务器还在运行、设备没有切换网络，然后重新测。`, true);
+    else if (e instanceof StallError) {
+      const shaky = e.r.jitter >= 50 || e.r.ping >= 300;
+      say(`${e.phase}没测成，重试一次后还是传不动数据，这次没有保存。` + (shaky
+        ? `你到服务器的线路不稳定（延迟 ${fmtMs(e.r.ping)}，抖动 ${fmtMs(e.r.jitter)}），换个网络或过一会儿再测。`
+        : "确认服务器还在运行、设备没有切换网络，然后重新测。"), true);
+    } else if (e instanceof TypeError) say("连不上服务器。确认服务器还在运行、设备能上网，然后重新测。", true);
+    else say(`测速中断：${e.message}。`, true);
   } finally {
     setState(state);
     $("go").firstChild.textContent = state === "done" ? "再测一次" : "开始";
-    $("go").focus({ preventScroll: true });
+    if (byKeyboard) $("go").focus({ preventScroll: true });
     abort = null;
   }
 }
@@ -358,7 +401,7 @@ async function loadInfo() {
   $("addr").textContent = location.host;
 }
 
-$("go").onclick = () => { if (!abort) run(); };
+$("go").onclick = e => { if (!abort) run(e.detail === 0); }; // detail 为 0 表示用键盘触发，才需要移动焦点
 $("stop").onclick = () => abort && abort.abort();
 $("controls").onsubmit = e => e.preventDefault();
 $("more").onclick = () => { showAll = true; renderResults(); };

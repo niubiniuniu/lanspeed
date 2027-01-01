@@ -1,4 +1,4 @@
-# lanspeed 局域网测速
+# lanspeed 网络测速
 
 在 Alpine 等 Linux 或 Windows 上运行一个程序，局域网里的手机、电脑用浏览器打开就能测到服务器的下载、上传和延迟。
 只用 Go 标准库，网页内嵌在程序里，静态编译，不依赖 glibc。
